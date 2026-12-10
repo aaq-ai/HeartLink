@@ -403,6 +403,54 @@
     });
   }
 
+  /*
+   * 页面整个 script 包在 (function(){ 'use strict'; ... })() 里，
+   * ncmAddToPlaylist / musicPlaylist 都是闭包局部变量，外部拿不到 —— 这正是
+   * 上一版「能搜到歌但加入歌单失败」的原因。
+   * 这里不碰页面代码，改为程序化驱动页面自己的第 ③ 个入口：
+   * 把直链填进 #ncmDirectUrlInput，再点 #ncmDirectUrlBtn，
+   * 让闭包内的 ncmAddDirectUrl -> ncmAddToPlaylist -> renderMusicTracks 正常跑完。
+   */
+  function pushToPlaylist(name, url) {
+    var input = document.getElementById('ncmDirectUrlInput');
+    var btn = document.getElementById('ncmDirectUrlBtn');
+    if (!input || !btn) return 'no-anchor';
+    var nameEl = document.getElementById('ncmDirectUrlName');
+    if (nameEl) nameEl.value = String(name || '');
+    input.value = String(url || '');
+    var before = input.value;
+    try {
+      btn.click();
+    } catch (e) {
+      return 'click-error';
+    }
+    // 页面成功加入后会清空输入框
+    if (input.value === '' || input.value !== before) return 'ok';
+    return 'not-consumed';
+  }
+
+  function copyText(t) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(t);
+        return true;
+      }
+    } catch (e) {}
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = t;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   function renderResults(list) {
     var box = document.getElementById('ncmResults');
     if (!box) return;
@@ -425,15 +473,33 @@
       btn.type = 'button';
       btn.textContent = '加入歌单';
       btn.addEventListener('click', function () {
+        var label = s.name + (s.artist ? ' - ' + s.artist : '');
         var add = function (url) {
-          if (!url) { span.textContent = '获取失败'; toastSafe('这首歌可能需 VIP 或已下架'); return; }
+          if (!url) {
+            span.textContent = '获取失败';
+            toastSafe('这首歌可能需要 VIP、已下架或需要登录');
+            return;
+          }
+          var state = pushToPlaylist(label, url);
+          if (state === 'ok') {
+            s.url = url;
+            span.textContent = '已加入';
+            return;
+          }
+          // 兜底：万一页面以后把接口挂到了全局
           try {
             if (typeof window.ncmAddToPlaylist === 'function') {
-              window.ncmAddToPlaylist({ name: s.name + (s.artist ? ' - ' + s.artist : ''), url: url });
+              window.ncmAddToPlaylist({ name: label, url: url });
+              s.url = url;
+              span.textContent = '已加入';
               return;
             }
           } catch (e) {}
-          toastSafe('已获取直链，但页面未暴露加入接口');
+          var copied = copyText(url);
+          span.textContent = '加入失败';
+          toastSafe(copied
+            ? '自动加入没成功，直链已复制到剪贴板：粘贴到「③ 粘贴音频直链」即可'
+            : '自动加入没成功，可手动把音频链接粘贴到「③ 粘贴音频直链」');
         };
         if (s.url) { add(s.url); return; }
         span.textContent = '获取中…';
