@@ -3,6 +3,11 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// 固定签名：Actions 用 Secrets 还原 keystore 后注入；本地没有 keystore 时自动退回默认调试签名
+val ksFile = file(System.getenv("HEARTLINK_KEYSTORE_FILE") ?: "keystore/heartlink.jks")
+val hasKeystore = ksFile.exists()
+val buildNum = (System.getenv("BUILD_NUMBER") ?: "1").toInt()
+
 android {
     namespace = "com.aai.heartlink"
     compileSdk = 36
@@ -11,8 +16,19 @@ android {
         applicationId = "com.aai.heartlink"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 100 + buildNum
+        versionName = "1.0." + buildNum
+    }
+
+    if (hasKeystore) {
+        signingConfigs {
+            create("heartlink") {
+                storeFile = ksFile
+                storePassword = System.getenv("HEARTLINK_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("HEARTLINK_KEY_ALIAS")
+                keyPassword = System.getenv("HEARTLINK_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -23,9 +39,11 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            if (hasKeystore) signingConfig = signingConfigs.getByName("heartlink")
         }
         debug {
             isMinifyEnabled = false
+            if (hasKeystore) signingConfig = signingConfigs.getByName("heartlink")
         }
     }
 

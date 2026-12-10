@@ -38,7 +38,25 @@ jobs:
           fi
           chmod +x gradlew
 
+      - name: Restore signing keystore
+        env:
+          KS_B64: *** secrets.HEARTLINK_KEYSTORE_B64 }}
+        run: |
+          mkdir -p keystore
+          if [ -n "$KS_B64" ]; then
+            printf '%s' "$KS_B64" | base64 -d > keystore/heartlink.jks
+            ls -l keystore/
+          else
+            echo "no keystore secret, fallback to default debug signing"
+          fi
+
       - name: Build Debug APK
+        env:
+          HEARTLINK_KEYSTORE_FILE: keystore/heartlink.jks
+          HEARTLINK_KEYSTORE_PASSWORD: *** secrets.HEARTLINK_KEYSTORE_PASSWORD }}
+          HEARTLINK_KEY_ALIAS: ${{ secrets.HEARTLINK_KEY_ALIAS }}
+          HEARTLINK_KEY_PASSWORD: *** secrets.HEARTLINK_KEY_PASSWORD }}
+          BUILD_NUMBER: ${{ github.run_number }}
         run: ./gradlew assembleDebug --stacktrace --no-daemon
 
       - name: Upload Debug APK
@@ -55,8 +73,7 @@ jobs:
           tag_name: v1.0.${{ github.run_number }}
           name: HeartLink v1.0.${{ github.run_number }}
           body: |
-            自动构建 ${{ github.sha }}
-            安装前请先卸载旧版本（每次构建的 debug 签名不同）。
+            固定签名版本，可直接覆盖安装，无需卸载。
           files: android/app/build/outputs/apk/debug/*.apk
           draft: false
           prerelease: false
