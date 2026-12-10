@@ -340,7 +340,7 @@
       ids: '[' + songId + ']', level: 'exhigh', encodeType: 'aac', csrf_token: ''
     }).then(function (j) {
       var d = (j && j.data && j.data[0]) ? j.data[0] : null;
-      return d && d.url ? d.url : null;
+      return d && d.url ? forceHttps(d.url) : null;
     });
   }
 
@@ -349,8 +349,13 @@
     return hlHttp('GET', url, NCM_HEADERS, null).then(function (r) {
       var j = JSON.parse(r.body || '{}');
       var d = (j && j.data && j.data[0]) ? j.data[0] : null;
-      return d && d.url ? d.url : null;
+      return d && d.url ? forceHttps(d.url) : null;
     });
+  }
+
+  // 页面在 https 下运行，音频直链若是 http 会被 WebView 当混合内容拦掉
+  function forceHttps(u) {
+    return String(u).replace(/^http:\/\//i, 'https://');
   }
 
   function getSongUrl(songId) {
